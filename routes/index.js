@@ -8,6 +8,7 @@ const adminRoute = require("./adminRoutes/index")
 const protect = require("../middlewares/protect");
 const allowTechnicianOrAdmin = require("../middlewares/allowTechnicianOrAdmin");
 const publicRoutes = require("./publicRoutes");
+const driverInformationRoutes = require("./driverInformationRoutes");
 const router = express.Router()
 const base_url = process.env.BASE_URL
 
@@ -28,6 +29,7 @@ router.use(base_url,protect,serviceRoute)
 
 //User Route
 router.use(base_url,protect,requestRoute)
+router.use(base_url, protect, driverInformationRoutes)
 
 //Pump Admin Route
 router.use(base_url,protect,pumpAdmin)
