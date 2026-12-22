@@ -5,11 +5,11 @@ body:
   type: json
   content: "{\r
 
-    \    \"name\":\"Denting & painting\",\r
+    \    \"name\":\"Tire Service\",\r
 
-    \    \"description\":\" Repairing body scratches, dents, and repainting.\",\r
+    \    \"description\":\"Professional tire fitting, balancing, and pressure checks to maximize road grip and fuel efficiency.\",\r
 
-    \    \"icon\":\"\"\r
+    \    \"icon\":\"🛞\"\r
 
     \r
 

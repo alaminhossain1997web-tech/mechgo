@@ -1,4 +1,11 @@
 $kind: http-request
-url: ""
-method: GET
+url: http://localhost:8000/api/v1/admin/pump/approve/6af0d1eb1318e81a21cb3139
+method: PATCH
+body:
+  type: json
+  content: ""
+auth:
+  type: bearer
+  credentials:
+    token: "{{json_web_token_0sjh}}"
 order: 1000

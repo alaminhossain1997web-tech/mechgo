@@ -1,5 +1,5 @@
 $kind: http-request
-url: http://localhost:8000/api/v1/admin/create
+url: http://localhost:8000/api/v1/admin/area/create
 method: POST
 body:
   type: json
@@ -19,5 +19,5 @@ body:
 auth:
   type: bearer
   credentials:
-    token: "{{json_web_token_0plg}}"
+    token: "{{json_web_token_04lc}}"
 order: 1790968570617
