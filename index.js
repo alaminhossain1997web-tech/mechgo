@@ -17,6 +17,7 @@ const PORT = process.env.PORT || 8000;
 
 const allowedOrigins = [
   "http://localhost:5173",
+  "https://pothseba-frontend.vercel.app/",
   "https://pothseba.netlify.app",
 ];
 
