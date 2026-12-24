@@ -29,16 +29,15 @@ const upsertPumpReviewController = async (req, res) => {
     const update = { rating };
     if (comment !== undefined) update.comment = comment.trim().replace(/<[^>]*>/g, "");
 
-    const existingReview = await Review.findOne({ pump: pump._id, user: req.user._id }).select("_id").lean();
-    if (req.method === "PATCH" && !existingReview) {
-      return res.status(404).json({ success: false, message: "Review not found." });
-    }
-
+    const isUpdate = req.method === "PATCH";
     const review = await Review.findOneAndUpdate(
       { pump: pump._id, user: req.user._id },
       { $set: update, $setOnInsert: { pump: pump._id, user: req.user._id } },
-      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
+      { new: true, upsert: !isUpdate, runValidators: true, setDefaultsOnInsert: true },
     ).populate("user", "name profilePicture");
+    if (!review) {
+      return res.status(404).json({ success: false, message: "Review not found." });
+    }
 
     const ratingSummary = await recalcPumpRating(pump._id);
     const payload = {
