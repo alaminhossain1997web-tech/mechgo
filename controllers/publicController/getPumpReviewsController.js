@@ -22,18 +22,26 @@ const getPumpReviewsController = async (req, res) => {
     const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 10));
     const [reviews, total] = await Promise.all([
       Review.find({ pump: pump._id, isHidden: false })
-        .populate("user", "name")
+        .populate("user", "name profilePicture")
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit),
       Review.countDocuments({ pump: pump._id, isHidden: false }),
     ]);
 
+    const publicReviews = reviews.map((review) => ({
+      _id: review._id,
+      rating: review.rating,
+      comment: review.comment,
+      createdAt: review.createdAt,
+      updatedAt: review.updatedAt,
+      reviewer: review.user ? { name: review.user.name, profilePicture: review.user.profilePicture || null } : null,
+    }));
     return res.status(200).json({
       success: true,
       message: "Pump reviews retrieved successfully.",
       data: {
-        reviews,
+        reviews: publicReviews,
         pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
       },
     });

@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Pump = require("../../models/pumpSchema/pumpSchema");
 const Review = require("../../models/Review/reviewSchema");
 const recalcPumpRating = require("../../helpers/recalcPumpRating");
+const { getIO } = require("../../config/socket");
 
 const upsertPumpReviewController = async (req, res) => {
   try {
@@ -18,27 +19,37 @@ const upsertPumpReviewController = async (req, res) => {
       return res.status(400).json({ success: false, message: "Comment must be a string of 500 characters or fewer." });
     }
 
-    const pump = await Pump.findById(pumpId).select("createdBy approvalStatus isActive");
+    const pump = await Pump.findOne({ _id: pumpId, approvalStatus: "approved", isActive: true }).select("createdBy approvalStatus isActive");
     if (!pump) {
       return res.status(404).json({ success: false, message: "Pump not found." });
     }
     if (String(pump.createdBy) === String(req.user._id)) {
       return res.status(403).json({ success: false, message: "Pump owners cannot review their own pump." });
     }
-    if (pump.approvalStatus !== "approved" || pump.isActive !== true) {
-      return res.status(409).json({ success: false, message: "Only approved and active pumps can be reviewed." });
-    }
-
     const update = { rating };
-    if (comment !== undefined) update.comment = comment.trim();
+    if (comment !== undefined) update.comment = comment.trim().replace(/<[^>]*>/g, "");
+
+    const existingReview = await Review.findOne({ pump: pump._id, user: req.user._id }).select("_id").lean();
+    if (req.method === "PATCH" && !existingReview) {
+      return res.status(404).json({ success: false, message: "Review not found." });
+    }
 
     const review = await Review.findOneAndUpdate(
       { pump: pump._id, user: req.user._id },
       { $set: update, $setOnInsert: { pump: pump._id, user: req.user._id } },
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
-    ).populate("user", "name");
+    ).populate("user", "name profilePicture");
 
     const ratingSummary = await recalcPumpRating(pump._id);
+    const payload = {
+      pumpId: String(pump._id),
+      reviewId: String(review._id),
+      rating: review.rating,
+      comment: review.comment || "",
+      reviewer: review.user ? { name: review.user.name, profilePicture: review.user.profilePicture || null } : null,
+      ...ratingSummary,
+    };
+    getIO()?.to(`pump-owner:${pump.createdBy}`).emit("pump:review:new", payload);
     return res.status(200).json({
       success: true,
       message: "Review saved successfully.",

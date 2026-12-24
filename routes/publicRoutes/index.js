@@ -9,5 +9,6 @@ const router = express.Router();
 router.get("/area/list", protect, allowRiderOrAdmin, getActiveAreas);
 router.get("/pump/by_area", protect, allowRiderOrAdmin, publicPumps.getByArea);
 router.get("/pump/:pumpId/reviews", protect, allowRiderOrAdmin, getPumpReviews);
+router.get("/pump/:id", (req, res, next) => req.params.id === "my_pumps" ? next("route") : next(), protect, allowRiderOrAdmin, publicPumps.getOne);
 
 module.exports = { router, getPublicPump: publicPumps.getOne };

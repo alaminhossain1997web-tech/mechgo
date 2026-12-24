@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const Pump = require("../../models/pumpSchema/pumpSchema");
+const Review = require("../../models/Review/reviewSchema");
 
 // Get all pumps belonging to the logged-in Pump Owner
 const getMyPumpsController = async (req, res) => {
@@ -131,6 +132,31 @@ const getMyPumpsController = async (req, res) => {
       }),
     ]);
 
+    const pumpIds = pumps.map((pump) => pump._id);
+    const reviews = pumpIds.length
+      ? await Review.find({ pump: { $in: pumpIds }, isHidden: false })
+          .populate("user", "name profilePicture")
+          .sort({ createdAt: -1 })
+          .lean()
+      : [];
+    const reviewsByPump = new Map();
+    for (const review of reviews) {
+      const key = String(review.pump);
+      if (!reviewsByPump.has(key)) reviewsByPump.set(key, []);
+      reviewsByPump.get(key).push({
+        _id: review._id,
+        rating: review.rating,
+        comment: review.comment || "",
+        createdAt: review.createdAt,
+        updatedAt: review.updatedAt,
+        reviewer: review.user ? { name: review.user.name, profilePicture: review.user.profilePicture || null } : null,
+      });
+    }
+    const pumpsWithReviews = pumps.map((pump) => ({
+      ...pump,
+      reviews: reviewsByPump.get(String(pump._id)) || [],
+    }));
+
     return res.status(200).json({
       success: true,
       message: "Your pumps retrieved successfully.",
@@ -145,7 +171,7 @@ const getMyPumpsController = async (req, res) => {
           closedPumps,
         },
 
-        pumps,
+        pumps: pumpsWithReviews,
 
         pagination: {
           totalPumps,

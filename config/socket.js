@@ -106,7 +106,7 @@ const initializeSocket = (httpServer) => {
       const decoded = jwt.verify(token, requiredEnv("JWT_ACCESS_SECRET"));
       if (!decoded.id) return next(new Error("Invalid authentication token"));
       const user = await User.findById(decoded.id).select("name email role");
-      if (!user || !["Rider", "Technician"].includes(user.role)) {
+      if (!user || !["Rider", "Technician", "PumpOwner"].includes(user.role)) {
         return next(new Error("Unauthorized account"));
       }
       socket.data.user = { id: user._id.toString(), role: user.role, name: user.name };
@@ -124,8 +124,10 @@ const initializeSocket = (httpServer) => {
   io.on("connection", (socket) => {
     if (socket.data.user.role === "Technician") {
       socket.join(`technician:${socket.data.technicianId}`);
-    } else {
+    } else if (socket.data.user.role === "Rider") {
       socket.join(`rider:${socket.data.user.id}`);
+    } else if (socket.data.user.role === "PumpOwner") {
+      socket.join(`pump-owner:${socket.data.user.id}`);
     }
     socket.on("technician:location:update", (payload, ack) => {
       void handleLocationUpdate(socket, payload, ack);
