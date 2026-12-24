@@ -50,10 +50,10 @@ const loginController = async (req, res) => {
     // Compare Password
     // =========================
 
-    const isPasswordMatch = await bcrypt.compare(
-      password,
-      user.password
-    );
+    // Google-only accounts have no local password hash.
+    const isPasswordMatch = user.password
+      ? await bcrypt.compare(password, user.password)
+      : false;
 
     if (!isPasswordMatch) {
       return res.status(401).json({

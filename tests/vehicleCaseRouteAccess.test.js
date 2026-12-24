@@ -10,6 +10,7 @@ const mockedController = {
   createCase: (_req, res) => res.status(201).json({ handler: "create" }),
   listCases: (_req, res) => res.status(200).json({ handler: "admin-list" }),
   getCase: (_req, res) => res.status(200).json({ handler: "admin-detail" }),
+  getSignature: (_req, res) => res.status(200).json({ handler: "signature" }),
   listMyCases: (_req, res) => res.status(200).json({ handler: "rider-list" }),
 };
 const mockedModule = new Module(controllerPath);

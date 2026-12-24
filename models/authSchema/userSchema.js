@@ -17,9 +17,25 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
     },
 
+    googleId: {
+      type: String,
+      sparse: true,
+      unique: true,
+    },
+
+    profilePicture: {
+      type: String,
+      default: null,
+    },
+
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
+
     password: {
       type: String,
-      required: true,
+      required: false,
     },
 
     role: {
@@ -39,6 +55,8 @@ userSchema.pre("save", async function () {
   if (!this.isModified("password")) {
     return;
   }
+
+  if (!this.password) return;
 
   const salt = await bcrypt.genSalt(10);
 
