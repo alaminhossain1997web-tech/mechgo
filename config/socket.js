@@ -80,6 +80,7 @@ let io;
 
 const allowedOrigins = () => [
   "http://localhost:5173",
+  "https://pothseba-frontend.vercel.app",
   "https://pothseba.netlify.app",
   ...(process.env.FRONTEND_URL || "").split(",").map((value) => value.trim()).filter(Boolean),
 ];
