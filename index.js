@@ -8,6 +8,7 @@ const http = require("http");
 const dbConnect = require("./config/dbConfig");
 const router = require("./routes/index");
 const { initializeSocket } = require("./config/socket");
+const notFound = require("./middlewares/notFound");
 
 const app = express();
 const httpServer = http.createServer(app);
@@ -47,6 +48,7 @@ app.get("/", (req, res) => {
 });
 
 app.use(router);
+app.use(notFound);
 dbConnect()
   .then(() => {
     httpServer.listen(PORT, "0.0.0.0", () => {
