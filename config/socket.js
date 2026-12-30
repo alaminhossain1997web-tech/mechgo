@@ -5,6 +5,7 @@ const User = require("../models/authSchema/userSchema");
 const Technician = require("../models/tecnicianSchema/tecnicianSchema");
 const mongoose = require("mongoose");
 const DriverRequest = require("../models/requestSchema/driverRequestSchema");
+const { registerRideSocket } = require("./rideSocket");
 
 const LOCATION_UPDATE_INTERVAL_MS = 3000;
 const TRACKABLE_REQUEST_STATUSES = ["accepted", "on_the_way", "in_progress"];
@@ -106,7 +107,7 @@ const initializeSocket = (httpServer) => {
       const decoded = jwt.verify(token, requiredEnv("JWT_ACCESS_SECRET"));
       if (!decoded.id) return next(new Error("Invalid authentication token"));
       const user = await User.findById(decoded.id).select("name email role");
-      if (!user || !["Rider", "Technician", "PumpOwner"].includes(user.role)) {
+      if (!user || !["User", "Rider", "Technician", "PumpOwner"].includes(user.role)) {
         return next(new Error("Unauthorized account"));
       }
       socket.data.user = { id: user._id.toString(), role: user.role, name: user.name };
@@ -122,6 +123,9 @@ const initializeSocket = (httpServer) => {
   });
 
   io.on("connection", (socket) => {
+    if (socket.data.user.role === "User" || socket.data.user.role === "Rider") {
+      registerRideSocket(io, socket);
+    }
     if (socket.data.user.role === "Technician") {
       socket.join(`technician:${socket.data.technicianId}`);
     } else if (socket.data.user.role === "Rider") {

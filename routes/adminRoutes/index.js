@@ -7,8 +7,9 @@ const Pump_route = require("./pump/index")
 const Review_route = require("./review/index")
 const PendingRole = require("./User Role Assign Route/index")
 const list = require("./technicians list/index")
+const driverInformation = require("./driverInformation")
 const router = express.Router()
 
- router.use("/admin",adminPass,services,pending_technician,Area_route,Pump_route,Review_route,PendingRole,list)
+ router.use("/admin",adminPass,services,pending_technician,Area_route,Pump_route,Review_route,PendingRole,list,driverInformation)
 
 module.exports = router

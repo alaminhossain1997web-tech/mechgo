@@ -1,5 +1,7 @@
 const fs = require("fs/promises");
 const path = require("path");
+const mongoose = require("mongoose");
+const User = require("../models/authSchema/userSchema");
 const DriverInformation = require("../models/driverInformationSchema/driverInformationSchema");
 const {
   encryptIdentifier,
@@ -85,9 +87,95 @@ const hasLegacyIdentifiers = (record) =>
   !/^[a-f\d]{64}$/i.test(record.nidNumberDigest || "") ||
   !/^[a-f\d]{64}$/i.test(record.licenceNumberDigest || "");
 
+const adminRecord = (record) => publicProfile(record);
+
+exports.adminList = async (req, res) => {
+  try {
+    const { status } = req.query;
+    if (status !== undefined && !["pending", "approved", "rejected"].includes(status)) {
+      return res.status(400).json({ success: false, message: "Invalid approval status." });
+    }
+    const page = Number(req.query.page ?? 1);
+    const limit = Number(req.query.limit ?? 20);
+    if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      return res.status(400).json({ success: false, message: "Page must be positive and limit must be from 1 to 100." });
+    }
+    // Treat pre-approval records without the new field as pending until reviewed.
+    const filter = status === "pending"
+      ? { $or: [{ verificationStatus: "pending" }, { verificationStatus: { $exists: false } }] }
+      : status ? { verificationStatus: status } : {};
+    const [records, total] = await Promise.all([
+      DriverInformation.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
+      DriverInformation.countDocuments(filter),
+    ]);
+    return res.status(200).json({
+      success: true,
+      data: records.map(adminRecord),
+      pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+    });
+  } catch (_error) {
+    return res.status(500).json({ success: false, message: "Failed to retrieve Driver Information." });
+  }
+};
+
+exports.adminGetById = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid Driver Information ID." });
+    }
+    const record = await DriverInformation.findById(req.params.id);
+    if (!record) return res.status(404).json({ success: false, message: "Driver Information not found." });
+    return res.status(200).json({ success: true, data: adminRecord(record) });
+  } catch (_error) {
+    return res.status(500).json({ success: false, message: "Failed to retrieve Driver Information." });
+  }
+};
+
+exports.adminApprove = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid Driver Information ID." });
+    }
+    const record = await DriverInformation.findByIdAndUpdate(
+      req.params.id,
+      { $set: { verificationStatus: "approved", reviewedBy: req.user._id, reviewedAt: new Date(), rejectionReason: null } },
+      { new: true, runValidators: true },
+    );
+    if (!record) return res.status(404).json({ success: false, message: "Driver Information not found." });
+    return res.status(200).json({ success: true, message: "Driver Information approved.", data: adminRecord(record) });
+  } catch (_error) {
+    return res.status(500).json({ success: false, message: "Failed to approve Driver Information." });
+  }
+};
+
+exports.adminReject = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid Driver Information ID." });
+    }
+    const rejectionReason = typeof req.body?.rejectionReason === "string" ? req.body.rejectionReason.trim() : "";
+    if (!rejectionReason) return res.status(400).json({ success: false, message: "A rejection reason is required." });
+    if (rejectionReason.length > 1000) return res.status(400).json({ success: false, message: "Rejection reason cannot exceed 1000 characters." });
+    const record = await DriverInformation.findByIdAndUpdate(
+      req.params.id,
+      { $set: { verificationStatus: "rejected", reviewedBy: req.user._id, reviewedAt: new Date(), rejectionReason } },
+      { new: true, runValidators: true },
+    );
+    if (!record) return res.status(404).json({ success: false, message: "Driver Information not found." });
+    await User.updateOne({ _id: record.userId, role: "Rider" }, { $set: { rideOnline: false, rideAvailable: false } });
+    return res.status(200).json({ success: true, message: "Driver Information rejected.", data: adminRecord(record) });
+  } catch (_error) {
+    return res.status(500).json({ success: false, message: "Failed to reject Driver Information." });
+  }
+};
+
 exports.create = async (req, res) => {
   const files = uploaded(req);
   try {
+    if (req.user?.role !== "Rider") {
+      await removeFiles(files);
+      return res.status(403).json({ success: false, message: "Rider account required." });
+    }
     const data = {};
     for (const key of fields)
       if (req.body[key] !== undefined) data[key] = normalize(req.body[key]);
@@ -115,6 +203,10 @@ exports.create = async (req, res) => {
     const record = await DriverInformation.create({
       ...protectIdentifiers(data),
       userId: req.user._id,
+      verificationStatus: "pending",
+      reviewedBy: null,
+      reviewedAt: null,
+      rejectionReason: null,
     });
     return res
       .status(201)
@@ -179,6 +271,10 @@ exports.getMe = async (req, res) => {
 exports.updateMe = async (req, res) => {
   const files = uploaded(req);
   try {
+    if (req.user?.role !== "Rider") {
+      await removeFiles(files);
+      return res.status(403).json({ success: false, message: "Rider account required." });
+    }
     const record = await DriverInformation.findOne({
       userId: req.user._id,
     }).select(
@@ -212,6 +308,10 @@ exports.updateMe = async (req, res) => {
     );
     for (const [key, value] of Object.entries(protectedUpdates))
       record[key] = value;
+    record.verificationStatus = "pending";
+    record.reviewedBy = null;
+    record.reviewedAt = null;
+    record.rejectionReason = null;
     for (const key of fileFields) {
       const newPath = filePath(req, key);
       if (newPath) {
@@ -221,6 +321,7 @@ exports.updateMe = async (req, res) => {
       }
     }
     await record.save();
+    await User.updateOne({ _id: req.user._id, role: "Rider" }, { $set: { rideOnline: false, rideAvailable: false } });
     await Promise.all(oldFiles.map((file) => fs.unlink(file).catch(() => {})));
     return res
       .status(200)
